@@ -7,7 +7,7 @@
     <title>Gestión hospitalaria</title>
     <link rel="stylesheet" href="./assets/fonts/fonts.css?v=1" />
     <script src="./assets/js/lucide.js?v=1"></script>
-    <link rel="stylesheet" href="./css/dashboard.css?v=16" />
+    <link rel="stylesheet" href="./css/dashboard.css?v=18" />
   </head>
   <body>
     <div class="app-shell">
@@ -42,6 +42,9 @@
 
         <div class="nav-label secondary-label">Administración</div>
         <nav class="main-nav" aria-label="Administración">
+          <button class="nav-item" data-section="Estructura" data-admin-only>
+            <i data-lucide="building-2"></i><span>Estructura</span>
+          </button>
           <button class="nav-item" data-section="Configuración">
             <i data-lucide="settings-2"></i><span>Configuración</span>
           </button>
@@ -262,9 +265,18 @@
                       id="prevDay"
                       title="Día anterior"
                     >
-                      <i data-lucide="chevron-left"></i></button
-                    ><span id="agendaDate">Hoy</span
-                    ><button
+                      <i data-lucide="chevron-left"></i>
+                    </button>
+                    <label class="date-select" title="Elegir fecha">
+                      <span id="agendaDate">Hoy</span>
+                      <i data-lucide="calendar-days" aria-hidden="true"></i>
+                      <input
+                        type="date"
+                        id="agendaDatePicker"
+                        aria-label="Elegir fecha de la agenda"
+                      />
+                    </label>
+                    <button
                       class="icon-btn small"
                       id="nextDay"
                       title="Día siguiente"
@@ -455,9 +467,18 @@
                       id="turnosPrevDay"
                       title="Día anterior"
                     >
-                      <i data-lucide="chevron-left"></i></button
-                    ><span id="turnosAgendaDate">Hoy</span
-                    ><button
+                      <i data-lucide="chevron-left"></i>
+                    </button>
+                    <label class="date-select" title="Elegir fecha">
+                      <span id="turnosAgendaDate">Hoy</span>
+                      <i data-lucide="calendar-days" aria-hidden="true"></i>
+                      <input
+                        type="date"
+                        id="turnosDatePicker"
+                        aria-label="Elegir fecha de los turnos"
+                      />
+                    </label>
+                    <button
                       class="icon-btn small"
                       id="turnosNextDay"
                       title="Día siguiente"
@@ -995,6 +1016,73 @@
                 </div>
               </div>
             </div>
+          </section>
+
+          <!-- ========================= ESTRUCTURA ======================== -->
+          <section class="view" id="view-Estructura" data-view="Estructura" hidden>
+            <div class="welcome-row">
+              <div>
+                <p class="eyebrow">Administración</p>
+                <h1>Estructura hospitalaria</h1>
+                <p class="subhead">
+                  Crea, edita y elimina hospitales, departamentos y unidades.
+                </p>
+              </div>
+              <div class="view-actions">
+                <button class="outline-btn" id="refreshEstructura">
+                  <i data-lucide="refresh-cw"></i><span>Actualizar</span>
+                </button>
+                <button class="primary-btn" id="nuevaEntidadBtn">
+                  <i data-lucide="plus"></i><span>Nueva entidad</span>
+                </button>
+              </div>
+            </div>
+
+            <section class="panel list-panel">
+              <div class="estructura-tabs" role="tablist" aria-label="Entidades">
+                <button class="estructura-tab active" data-tab="hospitales" role="tab">
+                  Hospitales <span id="tabCountHospitales">0</span>
+                </button>
+                <button class="estructura-tab" data-tab="departamentos" role="tab">
+                  Departamentos <span id="tabCountDepartamentos">0</span>
+                </button>
+                <button class="estructura-tab" data-tab="unidades" role="tab">
+                  Unidades <span id="tabCountUnidades">0</span>
+                </button>
+              </div>
+
+              <div class="panel-heading">
+                <div>
+                  <h2 id="estructuraPanelTitle">Hospitales</h2>
+                  <p id="estructuraPanelSubtitle">
+                    Nodo superior de la estructura hospitalaria
+                  </p>
+                </div>
+                <div class="panel-actions">
+                  <div class="search-field">
+                    <i data-lucide="search"></i
+                    ><input
+                      id="estructuraSearch"
+                      type="search"
+                      placeholder="Buscar por código o nombre..."
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div class="table-wrap">
+                <table>
+                  <thead id="estructuraHead"></thead>
+                  <tbody id="estructuraTable"></tbody>
+                </table>
+              </div>
+              <div class="table-footer">
+                <span id="estructuraCount">0 registros</span>
+                <span class="table-hint">
+                  Al eliminar una entidad se borran todos sus datos dependientes
+                </span>
+              </div>
+            </section>
           </section>
 
           <!-- ========================= CONFIGURACIÓN ======================== -->
@@ -1719,6 +1807,114 @@
       </div>
     </div>
 
+    <!-- ===================== MODAL ESTRUCTURA ===================== -->
+    <div class="modal-backdrop" id="estructuraModalBackdrop" aria-hidden="true">
+      <div
+        class="modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="estructuraModalTitle"
+      >
+        <div class="modal-header">
+          <div>
+            <p class="eyebrow" id="estructuraModalEyebrow">Solo administradores</p>
+            <h2 id="estructuraModalTitle">Nuevo hospital</h2>
+          </div>
+          <button class="icon-btn" id="closeEstructuraModal" title="Cerrar">
+            <i data-lucide="x"></i>
+          </button>
+        </div>
+        <form id="estructuraForm">
+          <p class="form-help" id="estructuraFormHelp">
+            Define el código y el nombre. El código es la clave de la jerarquía.
+          </p>
+          <div class="form-row">
+            <label
+              >Código<input
+                name="codigo"
+                id="estructuraCodigo"
+                maxlength="10"
+                placeholder="Ej. HOS-004"
+                required
+            /></label>
+            <label
+              >Nombre<input
+                name="nombre"
+                id="estructuraNombre"
+                maxlength="50"
+                placeholder="Nombre de la entidad"
+                required
+            /></label>
+          </div>
+          <div class="form-row" id="estructuraExtraDepartamento" hidden>
+            <label
+              >Hospital
+              <select name="codigoHospital" id="estructuraHospital"></select>
+            </label>
+          </div>
+          <div class="form-row" id="estructuraExtraUnidad" hidden>
+            <label
+              >Departamento
+              <select
+                name="codigoDepartamento"
+                id="estructuraDepartamento"
+              ></select>
+            </label>
+            <label
+              >Ubicación<input
+                name="ubicacion"
+                id="estructuraUbicacion"
+                maxlength="100"
+                placeholder="Ej. Planta baja, consultorio 3"
+                required
+            /></label>
+          </div>
+          <p class="estructura-error" id="estructuraFormError" role="alert"></p>
+          <div class="form-actions">
+            <button type="button" class="outline-btn" id="cancelEstructuraModal">
+              Cancelar
+            </button>
+            <button class="primary-btn" type="submit" id="estructuraSubmit">
+              <i data-lucide="save"></i>Guardar
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <div class="modal-backdrop" id="estructuraDeleteBackdrop" aria-hidden="true">
+      <div
+        class="modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="estructuraDeleteTitle"
+      >
+        <div class="modal-header">
+          <div>
+            <p class="eyebrow">Confirmación</p>
+            <h2 id="estructuraDeleteTitle">Eliminar entidad</h2>
+          </div>
+          <button class="icon-btn" id="closeEstructuraDelete" title="Cerrar">
+            <i data-lucide="x"></i>
+          </button>
+        </div>
+        <p class="form-help" id="estructuraDeleteText"></p>
+        <div class="impacto-grid" id="estructuraImpacto"></div>
+        <p class="estructura-advertencia">
+          Esta acción no se puede deshacer. Se eliminarán también todos los datos
+          que pertenezcan a la entidad.
+        </p>
+        <div class="form-actions">
+          <button type="button" class="outline-btn" id="cancelEstructuraDelete">
+            Cancelar
+          </button>
+          <button class="danger-btn" id="confirmarEstructuraDelete">
+            <i data-lucide="trash-2"></i>Eliminar definitivamente
+          </button>
+        </div>
+      </div>
+    </div>
+
     <div class="modal-backdrop" id="medicoModalBackdrop" aria-hidden="true">
       <div
         class="modal"
@@ -2028,6 +2224,6 @@
       <i data-lucide="check-circle-2"></i
       ><span>Turno creado correctamente</span>
     </div>
-    <script type="module" src="./js/dashboard.js?v=12"></script>
+    <script type="module" src="./js/dashboard.js?v=15"></script>
   </body>
 </html>

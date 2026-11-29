@@ -380,7 +380,7 @@ document.addEventListener("DOMContentLoaded", () => {
   // RECUPERACIÓN DE CONTRASEÑA
   // ---------------------------------------------------------
   const forgotLink = document.getElementById("forgotPasswordLink");
-  const recoverBox = document.getElementById("recoverBox");
+  const recoverOverlay = document.getElementById("recoverOverlay");
   const recoverClose = document.getElementById("recoverClose");
   const recoverRequestStep = document.getElementById("recoverRequestStep");
   const recoverResetStep = document.getElementById("recoverResetStep");
@@ -414,12 +414,13 @@ document.addEventListener("DOMContentLoaded", () => {
   };
 
   const openRecover = (mode = "request") => {
-    if (!recoverBox) return;
+    if (!recoverOverlay) return;
     setState("login");
-    recoverBox.hidden = false;
+    recoverOverlay.hidden = false;
     if (mode === "reset") {
       recoverRequestStep && (recoverRequestStep.hidden = true);
       recoverResetStep && (recoverResetStep.hidden = false);
+      recoverPass?.focus();
     } else {
       recoverRequestStep && (recoverRequestStep.hidden = false);
       recoverResetStep && (recoverResetStep.hidden = true);
@@ -427,11 +428,12 @@ document.addEventListener("DOMContentLoaded", () => {
         recoverEmail.value =
           document.getElementById("loginEmail")?.value.trim() || "";
       }
+      recoverEmail?.focus();
     }
   };
 
   const closeRecover = () => {
-    if (recoverBox) recoverBox.hidden = true;
+    if (recoverOverlay) recoverOverlay.hidden = true;
     setRecoverMessage();
     showRecoverLink();
     if (recoverPass) recoverPass.value = "";
@@ -447,6 +449,16 @@ document.addEventListener("DOMContentLoaded", () => {
 
   recoverClose?.addEventListener("click", () => {
     closeRecover();
+  });
+
+  // Cerrar al hacer clic fuera del modal o con Escape.
+  recoverOverlay?.addEventListener("click", (event) => {
+    if (event.target === recoverOverlay) closeRecover();
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && recoverOverlay && !recoverOverlay.hidden) {
+      closeRecover();
+    }
   });
 
   recoverRequestBtn?.addEventListener("click", async () => {

@@ -53,6 +53,6 @@ EXCEPTION
    WHEN OTHERS THEN
        RETURN QUERY SELECT FALSE,
                            ('Error inesperado: ' || SQLERRM)::VARCHAR,
-                           NULL::VARCHAR, NULL::VARCHAR, NULL::VARCHAR;
+                           NULL::VARCHAR, NULL::VARCHAR;
 END;
 $$;

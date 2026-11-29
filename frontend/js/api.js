@@ -34,6 +34,12 @@ function apiBaseCandidates() {
 // Una vez que encontramos el backend, dejamos de probar candidatos.
 let resolvedApiBase = null;
 
+const ESTRUCTURA_PLURAL = {
+  hospital: "hospitales",
+  departamento: "departamentos",
+  unidad: "unidades",
+};
+
 /**
  * Wrapper de fetch que:
  *  - incluye cookies de sesión (credentials: "include")
@@ -252,6 +258,40 @@ export const api = {
   /** Elimina un médico por su código. */
   eliminarMedico(codMed) {
     return apiFetch(`/altas/medicos/${encodeURIComponent(codMed)}`, {
+      method: "DELETE",
+    });
+  },
+
+  /* ---------- Estructura hospitalaria (solo ADMIN) ---------- */
+  estructuraListado() {
+    return apiFetch("/admin/estructura");
+  },
+
+  estructuraImpacto(tipo, codigo) {
+    return apiFetch(
+      `/admin/estructura/impacto/${encodeURIComponent(tipo)}/${encodeURIComponent(codigo)}`,
+    );
+  },
+
+  estructuraCrear(tipo, data) {
+    const plural = ESTRUCTURA_PLURAL[tipo];
+    if (!plural) return Promise.resolve({ ok: false, error: "Tipo no válido." });
+    return apiFetch(`/admin/estructura/${plural}`, { method: "POST", body: data });
+  },
+
+  estructuraEditar(tipo, codigo, data) {
+    const plural = ESTRUCTURA_PLURAL[tipo];
+    if (!plural) return Promise.resolve({ ok: false, error: "Tipo no válido." });
+    return apiFetch(`/admin/estructura/${plural}/${encodeURIComponent(codigo)}`, {
+      method: "PUT",
+      body: data,
+    });
+  },
+
+  estructuraEliminar(tipo, codigo) {
+    const plural = ESTRUCTURA_PLURAL[tipo];
+    if (!plural) return Promise.resolve({ ok: false, error: "Tipo no válido." });
+    return apiFetch(`/admin/estructura/${plural}/${encodeURIComponent(codigo)}`, {
       method: "DELETE",
     });
   },

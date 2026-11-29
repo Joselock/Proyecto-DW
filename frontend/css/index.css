@@ -463,15 +463,44 @@ body {
     text-align: center;
 }
 
+.recover-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    display: grid;
+    place-items: center;
+    padding: 20px;
+    background: rgba(4, 24, 26, 0.62);
+}
+
+.recover-overlay[hidden] {
+    display: none;
+}
+
 .recover-box {
-    margin-top: 12px;
-    padding: 14px;
-    border-radius: 14px;
-    border: 1px solid rgba(255, 255, 255, 0.18);
-    background: rgba(255, 255, 255, 0.1);
+    width: min(420px, 100%);
+    max-height: min(85vh, 720px);
+    overflow-y: auto;
+    padding: 22px;
+    border-radius: 18px;
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    background: rgba(10, 78, 74, 0.96);
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
     backdrop-filter: blur(12px);
     -webkit-backdrop-filter: blur(12px);
     text-align: left;
+    animation: recoverFadeIn 0.2s ease both;
+}
+
+@keyframes recoverFadeIn {
+    from {
+        opacity: 0;
+        transform: translateY(8px) scale(0.98);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
 }
 
 .recover-head {
@@ -719,26 +748,32 @@ body {
    ========================================================== */
 .entradas input,
 .entradas .input-wrap,
-.entradas .input-wrap input {
+.entradas .input-wrap input,
+.recover-box input:not([type="hidden"]),
+.recover-box .input-wrap,
+.recover-box .input-wrap input {
     width: 100%;
     box-sizing: border-box;
 }
 
 /* Misma altura mínima para todos los inputs */
-.entradas input {
+.entradas input,
+.recover-box input:not([type="hidden"]) {
     min-height: 46px;
     /* ajusta si tus contraseñas miden distinto */
     line-height: 1.2;
 }
 
 /* El wrapper no debe meter padding extra */
-.entradas .input-wrap {
+.entradas .input-wrap,
+.recover-box .input-wrap {
     padding: 0;
     margin: 0;
 }
 
 /* El botón del ojo no debe alterar el tamaño del input */
-.entradas .input-wrap input {
+.entradas .input-wrap input,
+.recover-box .input-wrap input {
     padding-right: 48px;
     /* mantiene el hueco del ojo */
 }
@@ -892,14 +927,16 @@ body {
     max-width: 100%;
 }
 
-.entradas h4 {
+.entradas h4,
+.recover-box h4 {
     color: #fff;
     font-weight: 500;
     margin-top: 10px;
     font-size: 0.95rem;
 }
 
-.entradas input {
+.entradas input,
+.recover-box input:not([type="hidden"]) {
     padding: 12px;
     border-radius: 8px;
     color: #fff;
@@ -918,16 +955,19 @@ body {
     font-size: 14px;
 }
 
-.entradas input::placeholder {
+.entradas input::placeholder,
+.recover-box input::placeholder {
     color: rgba(255, 255, 255, 0.45);
 }
 
-.entradas input:hover {
+.entradas input:hover,
+.recover-box input:hover {
     background: rgba(255, 255, 255, 0.12);
     border-color: rgba(255, 255, 255, 0.28);
 }
 
-.entradas input:focus {
+.entradas input:focus,
+.recover-box input:focus {
     background: rgba(255, 255, 255, 0.15);
     border-color: rgba(255, 255, 255, 0.55);
     box-shadow:

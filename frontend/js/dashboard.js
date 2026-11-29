@@ -57,12 +57,22 @@ const state = {
   patientEditId: null,
   medicoMenuId: null,
   medicoEditCod: null,
+  estructura: {
+    tab: "hospitales",
+    data: null,
+    error: null,
+    loading: false,
+    search: "",
+    formTipo: "hospital",
+    editCod: null,
+    deleteTarget: null,
+  },
 };
 
 const PAGE_SIZE = 20;
 const RECENT_PATIENTS_LIMIT = 6;
 
-const ADMIN_ONLY = new Set(["Profesionales", "Reportes"]);
+const ADMIN_ONLY = new Set(["Profesionales", "Reportes", "Estructura"]);
 
 const GENERIC_SECTIONS = {
   Profesionales: {
@@ -1040,7 +1050,9 @@ function navigate(section, updateHash = true) {
 
   state.section = requested;
 
-  if (requested === "Profesionales") {
+  if (requested === "Estructura") {
+    loadEstructura();
+  } else if (requested === "Profesionales") {
     loadProfesionales();
   } else if (requested === "Reportes") {
     if (!state.reportes.loaded) loadReportes();
@@ -1190,6 +1202,10 @@ function renderFecha() {
 
   const dateInput = document.getElementById("turnoFecha");
   if (dateInput) dateInput.value = state.fecha;
+  ["agendaDatePicker", "turnosDatePicker"].forEach((id) => {
+    const picker = document.getElementById(id);
+    if (picker) picker.value = state.fecha;
+  });
 }
 
 /** Mueve el día seleccionado y recarga todas las agendas y tablas. */
@@ -1217,6 +1233,25 @@ async function volverHoy(ambito = "agenda") {
   renderFecha();
   await loadDashboardData();
   toast(ambito === "pacientes" ? "Directorio completo restaurado" : "Volviendo a hoy");
+}
+
+/** Muestra la agenda en la fecha elegida desde el calendario. */
+async function elegirFecha(fechaISO) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(fechaISO) || fechaISO === state.fecha) return;
+  const [anio, mes, dia] = fechaISO.split("-").map(Number);
+  const fecha = new Date(anio, mes - 1, dia);
+  if (
+    fecha.getFullYear() !== anio ||
+    fecha.getMonth() !== mes - 1 ||
+    fecha.getDate() !== dia
+  ) {
+    return;
+  }
+
+  state.fecha = fechaISO;
+  renderFecha();
+  await loadDashboardData();
+  notify(`Mostrando ${obtenerFechaCorta(fecha)}`);
 }
 
 /* ============================================================
@@ -3932,12 +3967,475 @@ async function logout() {
 }
 
 /* ============================================================
+   Estructura hospitalaria (solo administradores)
+   ============================================================ */
+const ESTRUCTURA_TABLAS = {
+  hospitales: {
+    tipo: "hospital",
+    titulo: "Hospitales",
+    subtitulo: "Nodo superior de la estructura hospitalaria",
+    columnas: ["Código", "Nombre", "Departamentos", "Unidades", ""],
+  },
+  departamentos: {
+    tipo: "departamento",
+    titulo: "Departamentos",
+    subtitulo: "Áreas que pertenecen a cada hospital",
+    columnas: ["Código", "Nombre", "Hospital", "Unidades", ""],
+  },
+  unidades: {
+    tipo: "unidad",
+    titulo: "Unidades",
+    subtitulo: "Servicios donde se atienden los turnos",
+    columnas: ["Código", "Nombre", "Departamento", "Profesionales", "Turnos", ""],
+  },
+};
+
+const IMPACTO_LABELS = {
+  departamentos: "Departamentos",
+  unidades: "Unidades",
+  medicos: "Médicos",
+  turnos: "Turnos",
+  pacientes: "Pacientes",
+  consultas: "Consultas",
+  informes: "Informes",
+};
+
+function estructuraLabel(tipo) {
+  if (tipo === "hospital") return "hospital";
+  if (tipo === "departamento") return "departamento";
+  return "unidad";
+}
+
+function estructuraFilasPorTipo(tipo) {
+  const clave =
+    tipo === "hospital"
+      ? "hospitales"
+      : tipo === "departamento"
+        ? "departamentos"
+        : "unidades";
+  return (state.estructura.data || {})[clave] || [];
+}
+
+function estructuraEntidad(tipo, codigo) {
+  return (
+    estructuraFilasPorTipo(tipo).find((item) => item.codigo === codigo) || null
+  );
+}
+
+function estructuraHospitales() {
+  return state.catalogos?.hospitales || [];
+}
+
+function estructuraDepartamentos() {
+  const hospitales = estructuraHospitales();
+  return (state.catalogos?.departamentos || []).map((item) => {
+    const hospital = hospitales.find((h) => h.codigo === item.codHos);
+    return {
+      ...item,
+      etiqueta: `${item.nombre}${hospital ? ` · ${hospital.nombre}` : ""}`,
+    };
+  });
+}
+
+async function loadEstructura(force = false) {
+  if (!isAdmin()) return;
+  if (state.estructura.data && !force) {
+    renderEstructura();
+    return;
+  }
+  if (state.estructura.loading) return;
+  state.estructura.loading = true;
+  const response = await api.estructuraListado();
+  state.estructura.loading = false;
+  if (!response.ok) {
+    state.estructura.error =
+      response.error || "No se pudo conectar con el backend.";
+    state.estructura.data = {
+      hospitales: [],
+      departamentos: [],
+      unidades: [],
+    };
+    renderEstructura();
+    toast(state.estructura.error);
+    return;
+  }
+  state.estructura.error = null;
+  state.estructura.data = response.data || {};
+  renderEstructura();
+}
+
+function renderEstructura() {
+  const config = ESTRUCTURA_TABLAS[state.estructura.tab];
+  if (!config) return;
+  const datos = state.estructura.data || {};
+
+  setText("tabCountHospitales", String((datos.hospitales || []).length));
+  setText("tabCountDepartamentos", String((datos.departamentos || []).length));
+  setText("tabCountUnidades", String((datos.unidades || []).length));
+  setText("estructuraPanelTitle", config.titulo);
+  setText("estructuraPanelSubtitle", config.subtitulo);
+
+  $$(".estructura-tab").forEach((button) => {
+    const active = button.dataset.tab === state.estructura.tab;
+    button.classList.toggle("active", active);
+    if (active) button.setAttribute("aria-selected", "true");
+    else button.removeAttribute("aria-selected");
+  });
+
+  const head = $("#estructuraHead");
+  if (head) {
+    head.innerHTML = `<tr>${config.columnas
+      .map((columna) => `<th>${escapeHtml(columna)}</th>`)
+      .join("")}</tr>`;
+  }
+
+  const root = $("#estructuraTable");
+  if (!root) return;
+
+  const filas = estructuraFilasPorTipo(config.tipo);
+  const busqueda = state.estructura.search.trim().toLowerCase();
+  const visibles = busqueda
+    ? filas.filter((fila) =>
+        `${fila.codigo || ""} ${fila.nombre || ""}`
+          .toLowerCase()
+          .includes(busqueda),
+      )
+    : filas;
+  setText("estructuraCount", `${visibles.length} de ${filas.length} registros`);
+
+  if (!visibles.length) {
+    const mensaje = state.estructura.error
+      ? `No se pudo cargar la estructura: ${escapeHtml(state.estructura.error)}`
+      : "No hay registros con ese criterio.";
+    const reintentar = state.estructura.error
+      ? '<button class="outline-btn" data-accion="reintentar">Reintentar</button>'
+      : "";
+    root.innerHTML = `<tr><td colspan="${config.columnas.length}"><div class="empty-state">${mensaje}${reintentar}</div></td></tr>`;
+    refreshIcons();
+    return;
+  }
+
+  root.innerHTML = visibles
+    .map((fila) => {
+      let celdas;
+      if (config.tipo === "hospital") {
+        celdas = `
+          <td><span class="estructura-code">${escapeHtml(fila.codigo)}</span></td>
+          <td><strong>${escapeHtml(fila.nombre)}</strong></td>
+          <td>${formatNumber(fila.departamentos || 0)}</td>
+          <td>${formatNumber(fila.unidades || 0)}</td>`;
+      } else if (config.tipo === "departamento") {
+        celdas = `
+          <td><span class="estructura-code">${escapeHtml(fila.codigo)}</span></td>
+          <td><strong>${escapeHtml(fila.nombre)}</strong></td>
+          <td>${escapeHtml(fila.nombreHospital || fila.codigoHospital || "—")}</td>
+          <td>${formatNumber(fila.unidades || 0)}</td>`;
+      } else {
+        celdas = `
+          <td><span class="estructura-code">${escapeHtml(fila.codigo)}</span></td>
+          <td><strong>${escapeHtml(fila.nombre)}</strong>
+            <span class="estructura-sub">${escapeHtml(fila.ubicacion || "Sin ubicación")}</span></td>
+          <td>${escapeHtml(fila.nombreDepartamento || fila.codigoDepartamento || "—")}</td>
+          <td>${formatNumber(fila.profesionales || 0)}</td>
+          <td>${formatNumber(fila.turnos || 0)}</td>`;
+      }
+      return `<tr>
+        ${celdas}
+        <td><div class="table-actions">
+          <button class="icon-btn" title="Editar" data-accion="editar" data-entidad-tipo="${config.tipo}" data-entidad-id="${escapeHtml(fila.codigo)}">
+            <i data-lucide="pencil"></i>
+          </button>
+          <button class="icon-btn" title="Eliminar" data-accion="eliminar" data-entidad-tipo="${config.tipo}" data-entidad-id="${escapeHtml(fila.codigo)}">
+            <i data-lucide="trash-2"></i>
+          </button>
+        </div></td>
+      </tr>`;
+    })
+    .join("");
+  refreshIcons();
+}
+
+async function openEstructuraModal(tipo, item = null) {
+  if (!isAdmin()) {
+    toast("Solo un administrador puede gestionar la estructura hospitalaria.");
+    return;
+  }
+  state.estructura.formTipo = tipo;
+  state.estructura.editCod = item ? item.codigo : null;
+
+  const backdrop = $("#estructuraModalBackdrop");
+  if (!backdrop) return;
+  const etiqueta = estructuraLabel(tipo);
+  setText(
+    "estructuraModalEyebrow",
+    item ? "Editar registro" : "Solo administradores",
+  );
+  setText(
+    "estructuraModalTitle",
+    `${item ? "Editar" : "Nuevo"} ${etiqueta}`,
+  );
+  setText(
+    "estructuraFormHelp",
+    tipo === "hospital"
+      ? "Define el código y el nombre. El código es la clave de la jerarquía."
+      : tipo === "departamento"
+        ? "Selecciona el hospital al que pertenecerá el departamento."
+        : "Selecciona el departamento y la ubicación física de la unidad.",
+  );
+  const submit = $("#estructuraSubmit");
+  if (submit) {
+    submit.innerHTML = item
+      ? '<i data-lucide="save"></i>Guardar cambios'
+      : `<i data-lucide="plus"></i>Crear ${etiqueta}`;
+  }
+  const error = $("#estructuraFormError");
+  if (error) error.textContent = "";
+  $("#estructuraForm")?.reset();
+
+  const hospitalSel = $("#estructuraHospital");
+  const depSel = $("#estructuraDepartamento");
+  const ubicacion = $("#estructuraUbicacion");
+  if ($("#estructuraExtraDepartamento"))
+    $("#estructuraExtraDepartamento").hidden = tipo !== "departamento";
+  if ($("#estructuraExtraUnidad"))
+    $("#estructuraExtraUnidad").hidden = tipo !== "unidad";
+  if (hospitalSel) {
+    hospitalSel.disabled = tipo !== "departamento";
+    hospitalSel.required = tipo === "departamento";
+  }
+  if (depSel) {
+    depSel.disabled = tipo !== "unidad";
+    depSel.required = tipo === "unidad";
+  }
+  if (ubicacion) {
+    ubicacion.disabled = tipo !== "unidad";
+    ubicacion.required = tipo === "unidad";
+  }
+
+  await loadCatalogos(true);
+  if (tipo === "departamento") {
+    fillSelect(
+      hospitalSel,
+      estructuraHospitales(),
+      "Selecciona un hospital",
+      "codigo",
+      "nombre",
+      item?.codigoHospital || "",
+    );
+    if (hospitalSel) hospitalSel.disabled = false;
+  }
+  if (tipo === "unidad") {
+    fillSelect(
+      depSel,
+      estructuraDepartamentos(),
+      "Selecciona un departamento",
+      "codigo",
+      "etiqueta",
+      item?.codigoDepartamento || "",
+    );
+    if (depSel) depSel.disabled = false;
+  }
+
+  const form = $("#estructuraForm");
+  if (form) {
+    if (form.elements.codigo) form.elements.codigo.value = item?.codigo || "";
+    if (form.elements.nombre) form.elements.nombre.value = item?.nombre || "";
+    if (ubicacion) ubicacion.value = item?.ubicacion || "";
+  }
+
+  backdrop.classList.add("open");
+  backdrop.setAttribute("aria-hidden", "false");
+  refreshIcons();
+  setTimeout(() => $("#estructuraCodigo")?.focus(), 0);
+}
+
+function closeEstructuraModal() {
+  const backdrop = $("#estructuraModalBackdrop");
+  if (!backdrop) return;
+  backdrop.classList.remove("open");
+  backdrop.setAttribute("aria-hidden", "true");
+  state.estructura.editCod = null;
+  const error = $("#estructuraFormError");
+  if (error) error.textContent = "";
+}
+
+async function openEstructuraDelete(tipo, codigo) {
+  if (!isAdmin()) return;
+  const item = estructuraEntidad(tipo, codigo);
+  if (!item) {
+    toast("No se encontró el registro.");
+    return;
+  }
+  state.estructura.deleteTarget = { tipo, codigo, nombre: item.nombre };
+  setText("estructuraDeleteTitle", `Eliminar ${estructuraLabel(tipo)}`);
+  setText(
+    "estructuraDeleteText",
+    `¿Eliminar ${item.nombre} (${item.codigo})? Revisa los registros que se borrarán en cascada.`,
+  );
+
+  const grid = $("#estructuraImpacto");
+  if (grid) grid.innerHTML = '<div class="loading-ring"></div>';
+  const backdrop = $("#estructuraDeleteBackdrop");
+  backdrop.classList.add("open");
+  backdrop.setAttribute("aria-hidden", "false");
+
+  const response = await api.estructuraImpacto(tipo, codigo);
+  if (!response.ok) {
+    toast(response.error || "No se pudo calcular el impacto de la eliminación.");
+    closeEstructuraDelete();
+    return;
+  }
+  const impacto = response.data || {};
+  if (grid) {
+    grid.innerHTML = Object.entries(IMPACTO_LABELS)
+      .map(
+        ([clave, etiqueta]) => `
+          <div class="impacto-item">
+            <strong>${formatNumber(impacto[clave] || 0)}</strong>
+            <span>${etiqueta}</span>
+          </div>`,
+      )
+      .join("");
+  }
+}
+
+function closeEstructuraDelete() {
+  const backdrop = $("#estructuraDeleteBackdrop");
+  if (!backdrop) return;
+  backdrop.classList.remove("open");
+  backdrop.setAttribute("aria-hidden", "true");
+  state.estructura.deleteTarget = null;
+}
+
+/* ============================================================
    Eventos
    ============================================================ */
 function bindEvents() {
   $$(".nav-item").forEach((button) => {
     button.addEventListener("click", () => navigate(button.dataset.section));
   });
+
+  $("#refreshEstructura")?.addEventListener("click", () => loadEstructura(true));
+  $("#nuevaEntidadBtn")?.addEventListener("click", () => {
+    const tab = state.estructura.tab;
+    openEstructuraModal(
+      tab === "hospitales"
+        ? "hospital"
+        : tab === "departamentos"
+          ? "departamento"
+          : "unidad",
+    );
+  });
+  $$(".estructura-tab").forEach((button) => {
+    button.addEventListener("click", () => {
+      state.estructura.tab = button.dataset.tab;
+      state.estructura.search = "";
+      const search = $("#estructuraSearch");
+      if (search) search.value = "";
+      renderEstructura();
+    });
+  });
+  $("#estructuraSearch")?.addEventListener("input", (event) => {
+    state.estructura.search = event.target.value || "";
+    renderEstructura();
+  });
+  $("#estructuraTable")?.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-entidad-id], [data-accion='reintentar']");
+    if (!button) return;
+    if (button.dataset.accion === "reintentar") {
+      loadEstructura(true);
+      return;
+    }
+    const tipo = button.dataset.entidadTipo;
+    const codigo = button.dataset.entidadId;
+    if (button.dataset.accion === "editar") {
+      openEstructuraModal(tipo, estructuraEntidad(tipo, codigo) || { codigo });
+    } else if (button.dataset.accion === "eliminar") {
+      openEstructuraDelete(tipo, codigo);
+    }
+  });
+
+  $("#closeEstructuraModal")?.addEventListener("click", closeEstructuraModal);
+  $("#cancelEstructuraModal")?.addEventListener("click", closeEstructuraModal);
+  $("#estructuraModalBackdrop")?.addEventListener("click", (event) => {
+    if (event.target.id === "estructuraModalBackdrop") closeEstructuraModal();
+  });
+  $("#closeEstructuraDelete")?.addEventListener("click", closeEstructuraDelete);
+  $("#cancelEstructuraDelete")?.addEventListener("click", closeEstructuraDelete);
+  $("#estructuraDeleteBackdrop")?.addEventListener("click", (event) => {
+    if (event.target.id === "estructuraDeleteBackdrop") closeEstructuraDelete();
+  });
+
+  $("#estructuraForm")?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const tipo = state.estructura.formTipo;
+    const submit = $("#estructuraSubmit");
+    const error = $("#estructuraFormError");
+    if (error) error.textContent = "";
+
+    const payload = {
+      codigo: (form.elements.codigo?.value || "").trim(),
+      nombre: (form.elements.nombre?.value || "").trim(),
+    };
+    if (tipo === "departamento") {
+      payload.codigoHospital = $("#estructuraHospital")?.value || "";
+    } else if (tipo === "unidad") {
+      payload.codigoDepartamento = $("#estructuraDepartamento")?.value || "";
+      payload.ubicacion = ($("#estructuraUbicacion")?.value || "").trim();
+    }
+
+    if (submit) submit.disabled = true;
+    const editCod = state.estructura.editCod;
+    const response = editCod
+      ? await api.estructuraEditar(tipo, editCod, payload)
+      : await api.estructuraCrear(tipo, payload);
+    if (submit) submit.disabled = false;
+
+    if (!response.ok) {
+      const mensaje = response.error || "No se pudo guardar el registro.";
+      if (error) error.textContent = mensaje;
+      toast(mensaje);
+      return;
+    }
+    closeEstructuraModal();
+    await Promise.all([
+      loadEstructura(true),
+      loadCatalogos(true),
+      loadDashboardData(),
+    ]);
+    refreshIcons();
+    toast(
+      response.data?.mensaje ||
+        (editCod
+          ? "Registro actualizado correctamente"
+          : "Registro creado correctamente"),
+    );
+  });
+
+  $("#confirmarEstructuraDelete")?.addEventListener(
+    "click",
+    async (event) => {
+      const target = state.estructura.deleteTarget;
+      if (!target) return;
+      const button = event.currentTarget;
+      button.disabled = true;
+      const response = await api.estructuraEliminar(target.tipo, target.codigo);
+      button.disabled = false;
+      if (!response.ok) {
+        toast(response.error || "No se pudo eliminar el registro.");
+        return;
+      }
+      closeEstructuraDelete();
+      await Promise.all([
+        loadEstructura(true),
+        loadCatalogos(true),
+        loadDashboardData(),
+      ]);
+      refreshIcons();
+      toast(response.data?.mensaje || "Registro eliminado correctamente");
+    },
+  );
 
   $$("[data-goto]").forEach((button) => {
     button.addEventListener("click", () => navigate(button.dataset.goto));
@@ -4168,6 +4666,8 @@ function bindEvents() {
       closeModal();
       closePatientModal();
       closeMedicoModal();
+      closeEstructuraModal();
+      closeEstructuraDelete();
       closeProfileModal();
       closeAccountMenu();
       cerrarMenuTurno();
@@ -4223,6 +4723,21 @@ function bindEvents() {
   $("#agendaToday")?.addEventListener("click", () => volverHoy("agenda"));
   $("#turnosToday")?.addEventListener("click", () => volverHoy("agenda"));
   $("#pacientesTodos")?.addEventListener("click", () => volverHoy("pacientes"));
+
+  // Al hacer clic sobre la fecha se abre el calendario nativo.
+  ["#agendaDatePicker", "#turnosDatePicker"].forEach((selector) => {
+    const picker = $(selector);
+    picker?.addEventListener("click", () => {
+      try {
+        picker.showPicker?.();
+      } catch {
+        picker.focus();
+      }
+    });
+    picker?.addEventListener("change", (event) => {
+      elegirFecha(event.target.value);
+    });
+  });
 
   $("#turnoSearch")?.addEventListener("input", (event) => {
     state.turnoFilters.search = event.target.value;
