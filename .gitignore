@@ -9,3 +9,9 @@ backend/bin/
 .env
 .env.*
 !.env.example
+
+#Modulos de node
+node_modules
+
+.vscode
+.github
