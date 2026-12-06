@@ -13,7 +13,7 @@ Sistema de Gestión Hospitalaria para PostgreSQL 17.
 | `CRUD/`                           | Funciones PL/pgSQL de alta, modificación y baja.                                                                                          |
 | `Reportes/`                       | Funciones de los nueve reportes.                                                                                                          |
 | `Trigger/`                        | Funciones y disparadores de informe automático y límite de médicos.                                                                       |
-| `Datos de Prueba/`                | Datos de ejemplo. `04_datos_prueba_masivos.sql` carga más de 3.200 pacientes, turnos y consultas, y crea cuentas demo de ADMIN y MEDICO.  |
+| `Datos de Prueba/`                | Datos de ejemplo. `04_datos_prueba_masivos.sql` carga más de 3.200 pacientes, turnos y consultas, y crea cuentas demo de ADMIN y MEDICO. `06_datos_ampliados.sql` suma estructura y movimiento adicional. |
 | `05_seguimiento_turnos.sql`       | Migración reejecutable: fecha/hora/nota reales en `Turno`, tabla `Notificacion` y motor de estados por reloj.                             |
 | `docs/seguimiento-turnos.md`      | Documentación del flujo completo, endpoints y análisis de UI implementada/pendiente.                                                      |
 
@@ -210,6 +210,32 @@ visibilidad por rol:
 El inicio de sesión de la interfaz pide el correo; el usuario interno es
 `admin.demo` / `medico.demo`.
 
+### Ampliación de datos
+
+Para sumar todavía más estructura y movimiento sin borrar lo que ya existe:
+
+```bash
+psql -U postgres -d sistema -v ON_ERROR_STOP=1 \
+  -f "database/Datos de Prueba/06_datos_ampliados.sql"
+```
+
+El script es reejecutable y agrega:
+
+| Entidad          | Cantidad nueva | Códigos / rango                       |
+| ---------------- | -------------- | ------------------------------------- |
+| Hospitales       | 12             | `H009`–`H020`                         |
+| Departamentos    | 60             | `D018`–`D077`                         |
+| Unidades         | 120            | `U021`–`U140`                         |
+| Médicos          | 150            | `M020`–`M169`                         |
+| Pacientes        | 8.000          | `P20001`–`P28000`                     |
+| Turnos           | 12.000         | `20001`–`32000` (de −30 a +30 días)   |
+| Consultas        | 12.000         | Una por turno nuevo                   |
+| Informes         | 12.000         | Uno por turno nuevo                   |
+
+Los turnos se reparten entre todos los médicos existentes y los nuevos, así que
+las cuentas que ya estaban creadas también ven más actividad. Los informes se
+generan con la fecha real del turno, no con la fecha de carga.
+
 ### Base nueva
 
 ```bash
@@ -243,6 +269,10 @@ for f in database/Reportes/*.sql; do
     psql -U postgres -d sistema -v ON_ERROR_STOP=1 -f "$f"
 done
 psql -U postgres -d sistema -v ON_ERROR_STOP=1 -f database/03_views.sql
+
+# Ampliación opcional de estructura y movimiento (reejecutable)
+psql -U postgres -d sistema -v ON_ERROR_STOP=1 \
+  -f "database/Datos de Prueba/06_datos_ampliados.sql"
 ```
 
 ### Base existente
