@@ -147,12 +147,20 @@ export const api = {
     return apiFetch("/registro/opciones");
   },
 
-  /** Solicita enlace de recuperación (devuelve resetUrl para entornos sin correo). */
+  /** Solicita un código de 6 dígitos por correo para recuperar la contraseña. */
   forgotPassword(email) {
     return apiFetch("/forgot-password", { method: "POST", body: { email } });
   },
 
-  /** Restablece la contraseña con el token recibido. */
+  /** Verifica el código de 6 dígitos antes de pedir la nueva contraseña. */
+  verifyResetCode(email, token) {
+    return apiFetch("/verify-reset-code", {
+      method: "POST",
+      body: { email, token },
+    });
+  },
+
+  /** Restablece la contraseña con el código verificado. */
   resetPassword(email, token, password) {
     return apiFetch("/reset-password", {
       method: "POST",

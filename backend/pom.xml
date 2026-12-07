@@ -49,6 +49,13 @@
             <artifactId>postgresql</artifactId>
             <scope>runtime</scope>
         </dependency>
+
+        <!-- Envío de correos SMTP (códigos de recuperación de contraseña) -->
+        <dependency>
+            <groupId>com.sun.mail</groupId>
+            <artifactId>javax.mail</artifactId>
+            <version>1.6.2</version>
+        </dependency>
     </dependencies>
 
     <!-- ✅ AÑADIR: plugin de Spring Boot -->

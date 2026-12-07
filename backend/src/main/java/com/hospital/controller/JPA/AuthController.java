@@ -6,6 +6,7 @@ import com.hospital.dto.request.LoginRequest;
 import com.hospital.dto.request.RegisterRequest;
 import com.hospital.dto.request.ResetPasswordRequest;
 import com.hospital.dto.request.UpdateProfileRequest;
+import com.hospital.dto.request.VerifyCodeRequest;
 import com.hospital.dto.response.UserProfileResponse;
 import com.hospital.model.EntidadesJPA.User;
 import com.hospital.service.JPA.AuthService;
@@ -148,15 +149,25 @@ public class AuthController {
 
     @PostMapping("/forgot-password")
     public ResponseEntity<ApiResponse<Map<String, Object>>> forgotPassword(
-            @RequestBody(required = false) ForgotPasswordRequest body,
-            HttpServletRequest request) {
+            @RequestBody(required = false) ForgotPasswordRequest body) {
         try {
-            String baseUrl = request.getScheme() + "://" + request.getServerName()
-                    + ((request.getServerPort() == 80 || request.getServerPort() == 443)
-                            ? "" : ":" + request.getServerPort());
             Map<String, Object> data = authService.solicitarRecuperacion(
-                    body == null ? null : body.email(), baseUrl);
+                    body == null ? null : body.email());
             return ResponseEntity.ok(ApiResponse.ok(data));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest()
+                    .body(ApiResponse.error(e.getMessage()));
+        }
+    }
+
+    @PostMapping("/verify-reset-code")
+    public ResponseEntity<ApiResponse<Void>> verifyResetCode(
+            @RequestBody(required = false) VerifyCodeRequest body) {
+        try {
+            authService.verificarCodigo(
+                    body == null ? null : body.email(),
+                    body == null ? null : body.token());
+            return ResponseEntity.ok(ApiResponse.okMessage("Código verificado."));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest()
                     .body(ApiResponse.error(e.getMessage()));

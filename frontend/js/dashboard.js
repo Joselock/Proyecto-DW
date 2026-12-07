@@ -1,4 +1,4 @@
-import { api } from "./api.js";
+import { api } from "./api.js?v=2";
 
 /* ============================================================
    Estado del dashboard
@@ -23,6 +23,7 @@ const state = {
   profesionales: null,
   profesionalesLoading: false,
   profesionalFilters: { search: "", specialty: "all" },
+  profesionalVisible: 9,
   reportes: {
     area: "Hospital",
     scope: "",
@@ -70,6 +71,7 @@ const state = {
 };
 
 const PAGE_SIZE = 20;
+const PROFESIONALES_PAGE_SIZE = 9;
 const RECENT_PATIENTS_LIMIT = 6;
 
 const ADMIN_ONLY = new Set(["Profesionales", "Reportes", "Estructura"]);
@@ -2984,6 +2986,7 @@ async function loadProfesionales(force = false) {
     };
   }
 
+  if (force) state.profesionalVisible = PROFESIONALES_PAGE_SIZE;
   renderProfesionales();
 }
 
@@ -3003,17 +3006,40 @@ function filteredProfesionales() {
   });
 }
 
+function renderProfesionalesMore(mostrados, total) {
+  const root = $("#profesionalesMore");
+  if (!root) return;
+
+  if (mostrados >= total) {
+    root.innerHTML =
+      total > 0
+        ? `<span class="table-hint">Mostrando los ${formatNumber(total)} profesionales</span>`
+        : "";
+    return;
+  }
+
+  const restantes = Math.min(PROFESIONALES_PAGE_SIZE, total - mostrados);
+  root.innerHTML = `
+    <button type="button" class="text-btn" data-profesionales-more>
+      Mostrar ${restantes} más
+      <i data-lucide="chevron-down"></i>
+    </button>`;
+  refreshIcons();
+}
+
 function renderProfesionalesGrid() {
   const root = $("#profesionalesGrid");
   if (!root) return;
 
   const doctors = state.profesionales?.medicos || [];
   const filtered = filteredProfesionales();
+  const visible = filtered.slice(0, state.profesionalVisible);
 
   setText(
     "profesionalesCount",
-    `${formatNumber(filtered.length)} de ${formatNumber(doctors.length)} profesionales`,
+    `${formatNumber(visible.length)} de ${formatNumber(filtered.length)} profesionales`,
   );
+  renderProfesionalesMore(visible.length, filtered.length);
 
   if (!filtered.length) {
     root.innerHTML =
@@ -3021,7 +3047,7 @@ function renderProfesionalesGrid() {
     return;
   }
 
-  root.innerHTML = filtered
+  root.innerHTML = visible
     .map(
       (doctor, index) => `
         <article class="doctor-card">
@@ -4918,11 +4944,20 @@ function bindEvents() {
 
   $("#profesionalesSearch")?.addEventListener("input", (event) => {
     state.profesionalFilters.search = event.target.value;
+    state.profesionalVisible = PROFESIONALES_PAGE_SIZE;
     renderProfesionalesGrid();
   });
 
   $("#profesionalesSpecialtyFilter")?.addEventListener("change", (event) => {
     state.profesionalFilters.specialty = event.target.value;
+    state.profesionalVisible = PROFESIONALES_PAGE_SIZE;
+    renderProfesionalesGrid();
+  });
+
+  $("#profesionalesMore")?.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-profesionales-more]");
+    if (!button) return;
+    state.profesionalVisible += PROFESIONALES_PAGE_SIZE;
     renderProfesionalesGrid();
   });
 

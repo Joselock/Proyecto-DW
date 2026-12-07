@@ -2,6 +2,7 @@ package com.hospital.service.JPA;
 
 import com.hospital.model.EntidadesJPA.User;
 import com.hospital.repository.JPA.UserRepository;
+import com.hospital.service.EmailService;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -12,24 +13,36 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
-import java.util.Base64;
+import java.sql.Timestamp;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 @Service
 public class AuthService {
 
+    /** Tiempo mínimo antes de poder pedir un nuevo código. */
+    private static final long CODIGO_REENVIO_SEGUNDOS = 300;
+    /** Vigencia del código enviado por correo. */
+    private static final int CODIGO_VALIDEZ_MINUTOS = 10;
+    private static final SecureRandom RANDOM = new SecureRandom();
+
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final JdbcTemplate jdbcTemplate;
+    private final EmailService emailService;
 
     public AuthService(UserRepository userRepository, PasswordEncoder passwordEncoder,
-                       JdbcTemplate jdbcTemplate) {
+                       JdbcTemplate jdbcTemplate, EmailService emailService) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.jdbcTemplate = jdbcTemplate;
+        this.emailService = emailService;
     }
 
     @Transactional(readOnly = true)
@@ -296,103 +309,154 @@ public class AuthService {
     }
 
     @Transactional
-    public Map<String, Object> solicitarRecuperacion(String email, String baseUrl) {
+    public Map<String, Object> solicitarRecuperacion(String email) {
         String normalizedEmail = normalizeEmail(email);
         if (normalizedEmail == null) {
             throw new IllegalArgumentException("Ingresa un correo electrónico válido.");
         }
 
-        // Limpiar tokens expirados o ya usados para no acumular basura.
+        boolean existe = userRepository.findByEmail(normalizedEmail).isPresent();
+        if (!existe) {
+            throw new IllegalArgumentException(
+                    "No existe una cuenta registrada con ese correo electrónico.");
+        }
+
+        // El historial se lee antes de limpiar la tabla para garantizar que el
+        // código nuevo nunca coincida con uno anterior del mismo correo.
+        Set<String> codigosAnteriores = new HashSet<>(jdbcTemplate.queryForList(
+                "SELECT \"token\" FROM public.\"reset_tokens\" WHERE \"email\" = ?",
+                String.class, normalizedEmail));
+
+        Timestamp ultimoEnvio = ultimoEnvio(normalizedEmail);
+        if (ultimoEnvio != null) {
+            long transcurridos = Duration.between(
+                    ultimoEnvio.toInstant(), Instant.now()).getSeconds();
+            long restantes = CODIGO_REENVIO_SEGUNDOS - transcurridos;
+            if (restantes > 0) {
+                throw new IllegalArgumentException(
+                        "Debes esperar " + restantes
+                                + " segundos antes de solicitar otro código.");
+            }
+        }
+
+        // Limpiar códigos expirados o ya usados para no acumular basura.
         jdbcTemplate.update("""
                 DELETE FROM public."reset_tokens"
                 WHERE "usado" = true
                    OR "fecha_expiracion" < now()
                 """);
 
-        boolean existe = userRepository.findByEmail(normalizedEmail).isPresent();
-        Map<String, Object> resultado = new LinkedHashMap<>();
-        // Respuesta genérica para no revelar si el correo existe.
-        resultado.put("message",
-                "Si el correo está registrado, recibirás un enlace para restablecer tu contraseña.");
-
-        if (!existe) {
-            return resultado;
-        }
-
-        // Invalidar tokens previos del mismo correo.
+        // Invalidar códigos previos del mismo correo: solo sirve el más reciente.
         jdbcTemplate.update("""
                 UPDATE public."reset_tokens"
                 SET "usado" = true
                 WHERE "email" = ? AND "usado" = false
                 """, normalizedEmail);
 
-        String tokenPlano = generarTokenPlano();
-        String tokenHash = hashToken(tokenPlano);
+        String codigoPlano;
+        String codigoHash;
+        do {
+            codigoPlano = generarCodigoSeisDigitos();
+            codigoHash = hashToken(codigoPlano);
+        } while (codigosAnteriores.contains(codigoHash));
 
         jdbcTemplate.update("""
                 INSERT INTO public."reset_tokens" ("email", "token", "fecha_expiracion")
-                VALUES (?, ?, now() + interval '30 minutes')
-                """, normalizedEmail, tokenHash);
+                VALUES (?, ?, now() + interval '10 minutes')
+                """, normalizedEmail, codigoHash);
 
-        String enlace = (baseUrl == null ? "" : baseUrl.replaceAll("/$", ""))
-                + "/index.html?reset_token=" + tokenPlano
-                + "&email=" + urlEncode(normalizedEmail);
+        emailService.enviarCodigoRecuperacion(
+                normalizedEmail, codigoPlano, CODIGO_VALIDEZ_MINUTOS);
 
-        resultado.put("resetUrl", enlace);
-        resultado.put("expiresInMinutes", 30);
+        Map<String, Object> resultado = new LinkedHashMap<>();
+        resultado.put("message",
+                "Enviamos un código de 6 dígitos a tu correo electrónico. "
+                        + "Revisa también la carpeta de spam.");
+        resultado.put("expiresInMinutes", CODIGO_VALIDEZ_MINUTOS);
+        resultado.put("cooldownSeconds", CODIGO_REENVIO_SEGUNDOS);
         return resultado;
     }
 
-    @Transactional
-    public void restablecerContrasena(String email, String tokenPlano, String nuevaPassword) {
+    @Transactional(readOnly = true)
+    public void verificarCodigo(String email, String codigoPlano) {
         String normalizedEmail = normalizeEmail(email);
         if (normalizedEmail == null) {
-            throw new IllegalArgumentException("El enlace de recuperación no es válido.");
+            throw new IllegalArgumentException("El correo electrónico no es válido.");
         }
-        if (tokenPlano == null || tokenPlano.isBlank()) {
-            throw new IllegalArgumentException("El enlace de recuperación no es válido.");
+
+        String codigo = normalizarCodigo(codigoPlano);
+        if (codigo == null) {
+            throw new IllegalArgumentException(
+                    "Ingresa el código de 6 dígitos que recibiste.");
+        }
+
+        if (!existeCodigoValido(normalizedEmail, codigo)) {
+            throw new IllegalArgumentException("El código es incorrecto o ha expirado.");
+        }
+    }
+
+    @Transactional
+    public void restablecerContrasena(String email, String codigoPlano, String nuevaPassword) {
+        String normalizedEmail = normalizeEmail(email);
+        if (normalizedEmail == null) {
+            throw new IllegalArgumentException("El correo electrónico no es válido.");
+        }
+
+        String codigo = normalizarCodigo(codigoPlano);
+        if (codigo == null) {
+            throw new IllegalArgumentException("El código es incorrecto o ha expirado.");
         }
         if (nuevaPassword == null || nuevaPassword.length() < 6) {
             throw new IllegalArgumentException(
                     "La nueva contraseña debe tener al menos 6 caracteres.");
         }
 
-        String tokenHash = hashToken(tokenPlano.trim());
-        List<Long> tokens = jdbcTemplate.queryForList("""
-                SELECT "id"
+        if (!existeCodigoValido(normalizedEmail, codigo)) {
+            throw new IllegalArgumentException("El código es incorrecto o ha expirado.");
+        }
+
+        User user = userRepository.findByEmail(normalizedEmail)
+                .orElseThrow(() -> new IllegalArgumentException(
+                        "El código es incorrecto o ha expirado."));
+
+        user.setPassword(passwordEncoder.encode(nuevaPassword));
+        userRepository.save(user);
+
+        // El código es de un solo uso: se invalidan todos los del correo.
+        jdbcTemplate.update("""
+                UPDATE public."reset_tokens"
+                SET "usado" = true
+                WHERE "email" = ?
+                """, normalizedEmail);
+    }
+
+    private boolean existeCodigoValido(String email, String codigo) {
+        Integer encontrados = jdbcTemplate.queryForObject("""
+                SELECT count(*)
                 FROM public."reset_tokens"
                 WHERE "email" = ?
                   AND "token" = ?
                   AND "usado" = false
                   AND "fecha_expiracion" > now()
+                """, Integer.class, email, hashToken(codigo));
+        return encontrados != null && encontrados > 0;
+    }
+
+    private Timestamp ultimoEnvio(String email) {
+        List<Timestamp> fechas = jdbcTemplate.query("""
+                SELECT "fecha_creacion"
+                FROM public."reset_tokens"
+                WHERE "email" = ?
                 ORDER BY "fecha_creacion" DESC
                 LIMIT 1
-                """, Long.class, normalizedEmail, tokenHash);
+                """, (rs, rowNum) -> rs.getTimestamp("fecha_creacion"), email);
+        return fechas.isEmpty() ? null : fechas.get(0);
+    }
 
-        if (tokens.isEmpty()) {
-            throw new IllegalArgumentException(
-                    "El enlace de recuperación no es válido o ha expirado.");
-        }
-
-        User user = userRepository.findByEmail(normalizedEmail)
-                .orElseThrow(() -> new IllegalArgumentException(
-                        "El enlace de recuperación no es válido o ha expirado."));
-
-        user.setPassword(passwordEncoder.encode(nuevaPassword));
-        userRepository.save(user);
-
-        jdbcTemplate.update("""
-                UPDATE public."reset_tokens"
-                SET "usado" = true
-                WHERE "id" = ?
-                """, tokens.get(0));
-
-        // Invalidar cualquier otro token activo del mismo correo.
-        jdbcTemplate.update("""
-                UPDATE public."reset_tokens"
-                SET "usado" = true
-                WHERE "email" = ? AND "usado" = false
-                """, normalizedEmail);
+    private String normalizarCodigo(String codigo) {
+        if (codigo == null) return null;
+        String limpio = codigo.trim().replaceAll("\\s+", "");
+        return limpio.matches("\\d{6}") ? limpio : null;
     }
 
     private String normalizeEmail(String email) {
@@ -401,10 +465,8 @@ public class AuthService {
         return normalized.matches("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$") ? normalized : null;
     }
 
-    private String generarTokenPlano() {
-        byte[] bytes = new byte[32];
-        new SecureRandom().nextBytes(bytes);
-        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+    private String generarCodigoSeisDigitos() {
+        return String.format("%06d", RANDOM.nextInt(1_000_000));
     }
 
     private String hashToken(String tokenPlano) {
@@ -419,10 +481,6 @@ public class AuthService {
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException("No se pudo procesar el token de recuperación.", e);
         }
-    }
-
-    private String urlEncode(String value) {
-        return java.net.URLEncoder.encode(value, StandardCharsets.UTF_8);
     }
 
     private String blankToNull(String value) {

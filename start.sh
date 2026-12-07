@@ -35,6 +35,15 @@ echo "Arrancando Proyecto DW..."
 echo "  Backend + frontend: $URL"
 echo "  Log:                $LOG_FILE"
 
+# Carga credenciales locales opcionales (por ejemplo MAIL_USERNAME y
+# MAIL_PASSWORD) desde .env, que está fuera del control de versiones.
+if [[ -f "$ROOT/.env" ]]; then
+  set -a
+  # shellcheck disable=SC1091
+  source "$ROOT/.env"
+  set +a
+fi
+
 # Spring Boot sirve los archivos de frontend/ como estáticos.
 export SPRING_WEB_RESOURCES_STATIC_LOCATIONS="file:$FRONTEND_DIR/"
 

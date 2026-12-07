@@ -8,7 +8,7 @@ backend/bin/
 # Entorno
 .env
 .env.*
-!.env.example
+!.env.recuperacion
 
 #Modulos de node
 node_modules

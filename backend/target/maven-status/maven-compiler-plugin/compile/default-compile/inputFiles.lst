@@ -21,6 +21,7 @@
 /home/ignacio/Documentos/Code/Proyecto-DW/backend/src/main/java/com/hospital/service/AltasService.java
 /home/ignacio/Documentos/Code/Proyecto-DW/backend/src/main/java/com/hospital/dto/response/CatalogoHospitalResponse.java
 /home/ignacio/Documentos/Code/Proyecto-DW/backend/src/main/java/com/hospital/dto/response/CatalogoPerfilResponse.java
+/home/ignacio/Documentos/Code/Proyecto-DW/backend/src/main/java/com/hospital/dto/request/VerifyCodeRequest.java
 /home/ignacio/Documentos/Code/Proyecto-DW/backend/src/main/java/com/hospital/dto/response/CatalogoMedicoResponse.java
 /home/ignacio/Documentos/Code/Proyecto-DW/backend/src/main/java/com/hospital/HospitalApplication.java
 /home/ignacio/Documentos/Code/Proyecto-DW/backend/src/main/java/com/hospital/dto/response/CatalogosAltasResponse.java
@@ -54,6 +55,7 @@
 /home/ignacio/Documentos/Code/Proyecto-DW/backend/src/main/java/com/hospital/service/REPORTES/UnidadService.java
 /home/ignacio/Documentos/Code/Proyecto-DW/backend/src/main/java/com/hospital/service/EstructuraService.java
 /home/ignacio/Documentos/Code/Proyecto-DW/backend/src/main/java/com/hospital/service/PanelService.java
+/home/ignacio/Documentos/Code/Proyecto-DW/backend/src/main/java/com/hospital/service/EmailService.java
 /home/ignacio/Documentos/Code/Proyecto-DW/backend/src/main/java/com/hospital/dto/response/MarcarNotificacionesResponse.java
 /home/ignacio/Documentos/Code/Proyecto-DW/backend/src/main/java/com/hospital/model/Entidades/Turno.java
 /home/ignacio/Documentos/Code/Proyecto-DW/backend/src/main/java/com/hospital/model/Entidades/Medico.java

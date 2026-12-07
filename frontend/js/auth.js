@@ -1,4 +1,4 @@
-import { api } from "./api.js";
+import { api } from "./api.js?v=2";
 
 document.addEventListener("DOMContentLoaded", () => {
   const app = document.getElementById("app");
@@ -383,68 +383,112 @@ document.addEventListener("DOMContentLoaded", () => {
   const recoverOverlay = document.getElementById("recoverOverlay");
   const recoverClose = document.getElementById("recoverClose");
   const recoverRequestStep = document.getElementById("recoverRequestStep");
+  const recoverCodeStep = document.getElementById("recoverCodeStep");
   const recoverResetStep = document.getElementById("recoverResetStep");
   const recoverRequestBtn = document.getElementById("recoverRequest");
+  const recoverVerifyBtn = document.getElementById("recoverVerify");
+  const recoverResendBtn = document.getElementById("recoverResend");
   const recoverResetBtn = document.getElementById("recoverReset");
   const recoverEmail = document.getElementById("recoverEmail");
+  const recoverCodeEmail = document.getElementById("recoverCodeEmail");
+  const recoverCode = document.getElementById("recoverCode");
   const recoverToken = document.getElementById("recoverToken");
   const recoverTokenEmail = document.getElementById("recoverTokenEmail");
   const recoverPass = document.getElementById("recoverPass");
   const recoverPassConfirm = document.getElementById("recoverPassConfirm");
   const recoverFeedback = document.getElementById("recoverFeedback");
   const recoverError = document.getElementById("recoverError");
-  const recoverLink = document.getElementById("recoverLink");
+
+  // El reenvío se habilita a los 5 minutos. El código vence a los 10.
+  const RESEND_SECONDS = 300;
+  const DEFAULT_COOLDOWN_SECONDS = RESEND_SECONDS;
+  let recoverTimer = null;
+  let recoverCooldownUntil = 0;
+  let recoverEmailActual = "";
 
   const setRecoverMessage = (feedback = "", error = "") => {
     if (recoverFeedback) recoverFeedback.textContent = feedback;
     if (recoverError) recoverError.textContent = error;
   };
 
-  const showRecoverLink = (url = "") => {
-    if (!recoverLink) return;
-    if (url) {
-      recoverLink.href = url;
-      recoverLink.textContent = `Abrir enlace de restablecimiento`;
-      recoverLink.hidden = false;
-    } else {
-      recoverLink.removeAttribute("href");
-      recoverLink.textContent = "";
-      recoverLink.hidden = true;
+  const showRecoverStep = (step) => {
+    [recoverRequestStep, recoverCodeStep, recoverResetStep].forEach(
+      (element) => {
+        if (element) element.hidden = element !== step;
+      },
+    );
+  };
+
+  const clearRecoverTimer = () => {
+    if (recoverTimer) {
+      clearInterval(recoverTimer);
+      recoverTimer = null;
     }
   };
 
-  const openRecover = (mode = "request") => {
+  const formatCountdown = (seconds) => {
+    const safe = Math.max(0, Math.floor(seconds));
+    const minutes = String(Math.floor(safe / 60)).padStart(2, "0");
+    const rest = String(safe % 60).padStart(2, "0");
+    return `${minutes}:${rest}`;
+  };
+
+  const updateResendButton = () => {
+    if (!recoverResendBtn) return;
+    const remaining = Math.ceil((recoverCooldownUntil - Date.now()) / 1000);
+    if (remaining > 0) {
+      recoverResendBtn.disabled = true;
+      recoverResendBtn.textContent = `Reenviar código en ${formatCountdown(remaining)}`;
+    } else {
+      recoverResendBtn.disabled = false;
+      recoverResendBtn.textContent = "Reenviar código";
+    }
+  };
+
+  const startResendCooldown = (seconds = DEFAULT_COOLDOWN_SECONDS) => {
+    clearRecoverTimer();
+    const duration = Number(seconds) > 0 ? Number(seconds) : DEFAULT_COOLDOWN_SECONDS;
+    recoverCooldownUntil = Date.now() + duration * 1000;
+    updateResendButton();
+    recoverTimer = setInterval(() => {
+      updateResendButton();
+      if (Date.now() >= recoverCooldownUntil) clearRecoverTimer();
+    }, 1000);
+  };
+
+  const openRecover = () => {
     if (!recoverOverlay) return;
     setState("login");
     recoverOverlay.hidden = false;
-    if (mode === "reset") {
-      recoverRequestStep && (recoverRequestStep.hidden = true);
-      recoverResetStep && (recoverResetStep.hidden = false);
-      recoverPass?.focus();
-    } else {
-      recoverRequestStep && (recoverRequestStep.hidden = false);
-      recoverResetStep && (recoverResetStep.hidden = true);
-      if (recoverEmail && !recoverEmail.value) {
-        recoverEmail.value =
-          document.getElementById("loginEmail")?.value.trim() || "";
-      }
-      recoverEmail?.focus();
+    clearRecoverTimer();
+    recoverCooldownUntil = 0;
+    recoverEmailActual = "";
+    setRecoverMessage();
+    showRecoverStep(recoverRequestStep);
+    if (recoverCode) recoverCode.value = "";
+    if (recoverToken) recoverToken.value = "";
+    if (recoverTokenEmail) recoverTokenEmail.value = "";
+    if (recoverPass) recoverPass.value = "";
+    if (recoverPassConfirm) recoverPassConfirm.value = "";
+    if (recoverEmail && !recoverEmail.value) {
+      recoverEmail.value =
+        document.getElementById("loginEmail")?.value.trim() || "";
     }
+    recoverEmail?.focus();
   };
 
   const closeRecover = () => {
     if (recoverOverlay) recoverOverlay.hidden = true;
+    clearRecoverTimer();
     setRecoverMessage();
-    showRecoverLink();
+    if (recoverCode) recoverCode.value = "";
     if (recoverPass) recoverPass.value = "";
     if (recoverPassConfirm) recoverPassConfirm.value = "";
   };
 
   forgotLink?.addEventListener("click", (e) => {
     e.preventDefault();
-    setRecoverMessage();
-    showRecoverLink();
-    openRecover("request");
+    openRecover();
   });
 
   recoverClose?.addEventListener("click", () => {
@@ -461,6 +505,29 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
 
+  // Solo dígitos en el código.
+  recoverCode?.addEventListener("input", () => {
+    recoverCode.value = recoverCode.value.replace(/\D/g, "").slice(0, 6);
+  });
+
+  const mostrarPasoCodigo = (email, data = {}) => {
+    recoverEmailActual = email;
+    if (recoverTokenEmail) recoverTokenEmail.value = email;
+    if (recoverEmail) recoverEmail.value = email;
+    if (recoverCodeEmail) recoverCodeEmail.textContent = email;
+    if (recoverCode) recoverCode.value = "";
+    showRecoverStep(recoverCodeStep);
+    recoverCode?.focus();
+    startResendCooldown(
+      (Number(data.cooldownSeconds) || DEFAULT_COOLDOWN_SECONDS) + 2,
+    );
+    setRecoverMessage(
+      data.message ||
+        "Enviamos un código de 6 dígitos a tu correo. Revisa también el spam.",
+      "",
+    );
+  };
+
   recoverRequestBtn?.addEventListener("click", async () => {
     const email = (recoverEmail?.value || "").trim();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
@@ -469,59 +536,114 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     setRecoverMessage();
-    showRecoverLink();
     recoverRequestBtn.disabled = true;
     recoverRequestBtn.textContent = "Enviando...";
 
     try {
       const res = await api.forgotPassword(email);
       if (!res.ok) {
-        setRecoverMessage("", res.error || "No se pudo procesar la solicitud.");
+        setRecoverMessage("", res.error || "No se pudo enviar el código.");
         return;
       }
-
-      const data = res.data || {};
-      setRecoverMessage(
-        data.message ||
-          "Si el correo está registrado, recibirás un enlace para restablecer tu contraseña.",
-        "",
-      );
-
-      if (data.resetUrl) {
-        // En entornos sin correo, el backend devuelve el enlace para usarlo de inmediato.
-        showRecoverLink(data.resetUrl);
-        try {
-          const url = new URL(data.resetUrl, window.location.href);
-          const token = url.searchParams.get("reset_token") || "";
-          const tokenEmail = url.searchParams.get("email") || email;
-          if (token) {
-            if (recoverToken) recoverToken.value = token;
-            if (recoverTokenEmail) recoverTokenEmail.value = tokenEmail;
-            openRecover("reset");
-            // Mantener visible el enlace por si el usuario quiere copiarlo.
-            showRecoverLink(data.resetUrl);
-          }
-        } catch {
-          // Si el enlace no se puede parsear, igual se muestra para abrirlo manualmente.
-        }
-      }
+      mostrarPasoCodigo(email, res.data || {});
     } catch (error) {
-      console.error("Error al solicitar recuperación:", error);
+      console.error("Error al solicitar el código:", error);
       setRecoverMessage("", "No se pudo conectar con el servidor.");
     } finally {
       recoverRequestBtn.disabled = false;
-      recoverRequestBtn.textContent = "Enviar enlace";
+      recoverRequestBtn.textContent = "Enviar código";
+    }
+  });
+
+  recoverVerifyBtn?.addEventListener("click", async () => {
+    const email =
+      (recoverTokenEmail?.value || recoverEmailActual || "").trim();
+    const code = (recoverCode?.value || "").trim();
+
+    if (!email) {
+      showRecoverStep(recoverRequestStep);
+      return;
+    }
+    if (!/^\d{6}$/.test(code)) {
+      setRecoverMessage("", "Ingresa el código de 6 dígitos que recibiste.");
+      recoverCode?.focus();
+      return;
+    }
+
+    setRecoverMessage();
+    recoverVerifyBtn.disabled = true;
+    recoverVerifyBtn.textContent = "Verificando...";
+
+    try {
+      const res = await api.verifyResetCode(email, code);
+      if (!res.ok) {
+        setRecoverMessage("", res.error || "El código no es válido.");
+        return;
+      }
+
+      if (recoverToken) recoverToken.value = code;
+      if (recoverTokenEmail) recoverTokenEmail.value = email;
+      showRecoverStep(recoverResetStep);
+      setRecoverMessage("Código verificado. Define tu nueva contraseña.", "");
+      recoverPass?.focus();
+    } catch (error) {
+      console.error("Error al verificar el código:", error);
+      setRecoverMessage("", "No se pudo conectar con el servidor.");
+    } finally {
+      recoverVerifyBtn.disabled = false;
+      recoverVerifyBtn.textContent = "Verificar código";
+    }
+  });
+
+  recoverResendBtn?.addEventListener("click", async () => {
+    const email = (recoverEmailActual || recoverTokenEmail?.value || "").trim();
+    if (!email) {
+      showRecoverStep(recoverRequestStep);
+      return;
+    }
+
+    setRecoverMessage();
+    recoverResendBtn.disabled = true;
+    recoverResendBtn.textContent = "Reenviando...";
+
+    try {
+      const res = await api.forgotPassword(email);
+      if (!res.ok) {
+        setRecoverMessage("", res.error || "No se pudo reenviar el código.");
+        updateResendButton();
+        return;
+      }
+
+      // El backend invalida el código anterior; este es uno nuevo.
+      const data = res.data || {};
+      if (recoverCode) {
+        recoverCode.value = "";
+        recoverCode.focus();
+      }
+      startResendCooldown(
+        (Number(data.cooldownSeconds) || DEFAULT_COOLDOWN_SECONDS) + 2,
+      );
+      setRecoverMessage(
+        data.message ||
+          "Enviamos un código nuevo. El código anterior ya no es válido.",
+        "",
+      );
+    } catch (error) {
+      console.error("Error al reenviar el código:", error);
+      setRecoverMessage("", "No se pudo conectar con el servidor.");
+      updateResendButton();
     }
   });
 
   recoverResetBtn?.addEventListener("click", async () => {
-    const email = (recoverTokenEmail?.value || recoverEmail?.value || "").trim();
-    const token = (recoverToken?.value || "").trim();
+    const email = (recoverTokenEmail?.value || recoverEmailActual || "").trim();
+    const code = (recoverToken?.value || recoverCode?.value || "").trim();
     const password = recoverPass?.value || "";
     const confirm = recoverPassConfirm?.value || "";
 
-    if (!email || !token) {
-      setRecoverMessage("", "El enlace de recuperación no es válido.");
+    if (!email || !/^\d{6}$/.test(code)) {
+      setRecoverMessage("", "El código de recuperación no es válido.");
+      showRecoverStep(recoverCodeStep);
       return;
     }
     if (password.length < 6) {
@@ -538,7 +660,7 @@ document.addEventListener("DOMContentLoaded", () => {
     recoverResetBtn.textContent = "Guardando...";
 
     try {
-      const res = await api.resetPassword(email, token, password);
+      const res = await api.resetPassword(email, code, password);
       if (!res.ok) {
         setRecoverMessage("", res.error || "No se pudo restablecer la contraseña.");
         return;
@@ -547,23 +669,14 @@ document.addEventListener("DOMContentLoaded", () => {
       const message =
         res.data?.message || "Contraseña actualizada. Ya puedes iniciar sesión.";
       setRecoverMessage(message, "");
-      showRecoverLink();
       if (recoverPass) recoverPass.value = "";
       if (recoverPassConfirm) recoverPassConfirm.value = "";
+      if (recoverCode) recoverCode.value = "";
 
       const loginEmail = document.getElementById("loginEmail");
       const loginPass = document.getElementById("loginPass");
       if (loginEmail) loginEmail.value = email;
       if (loginPass) loginPass.value = "";
-
-      try {
-        const cleanUrl = new URL(window.location.href);
-        cleanUrl.searchParams.delete("reset_token");
-        cleanUrl.searchParams.delete("email");
-        window.history.replaceState({}, "", cleanUrl.toString());
-      } catch {
-        // Ignorar si no se puede limpiar la URL.
-      }
 
       setTimeout(() => {
         closeRecover();
@@ -576,21 +689,4 @@ document.addEventListener("DOMContentLoaded", () => {
       recoverResetBtn.textContent = "Restablecer contraseña";
     }
   });
-
-  // Si la página se abre desde un enlace de recuperación, mostrar el paso final.
-  try {
-    const params = new URLSearchParams(window.location.search);
-    const tokenParam = params.get("reset_token");
-    const emailParam = params.get("email");
-    if (tokenParam) {
-      if (recoverToken) recoverToken.value = tokenParam;
-      if (recoverTokenEmail) recoverTokenEmail.value = (emailParam || "").trim();
-      if (recoverEmail && emailParam) recoverEmail.value = emailParam;
-      if (loginError) loginError.textContent = "";
-      openRecover("reset");
-      setRecoverMessage("Ingresa tu nueva contraseña para completar la recuperación.", "");
-    }
-  } catch {
-    // Ignorar parámetros malformados.
-  }
 });

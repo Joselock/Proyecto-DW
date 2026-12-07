@@ -622,6 +622,60 @@ body {
     max-height: none
 }
 
+/* Turnos y Pacientes: la lista lateral iguala la altura del panel principal
+   y hace scroll en lugar de estirar toda la página. */
+@media (min-width:1101px) {
+    #view-Turnos .content-grid,
+    #view-Pacientes .content-grid {
+        align-items: stretch
+    }
+
+    #view-Turnos .appointments-panel {
+        align-self: start
+    }
+
+    #view-Turnos .content-grid>.content-panel,
+    #view-Pacientes .content-grid>.content-panel:first-child {
+        align-self: stretch;
+        display: flex;
+        flex-direction: column;
+        height: 0;
+        min-height: 100%
+    }
+
+    #view-Turnos .content-grid>.content-panel .specialty-list,
+    #view-Pacientes .content-grid>.content-panel:first-child .specialty-list {
+        flex: 1 1 0;
+        min-height: 0;
+        overflow-y: auto;
+        padding-right: 6px
+    }
+
+    #view-Turnos .content-grid>.content-panel .panel-note {
+        flex-shrink: 0
+    }
+}
+
+/* Cuando los paneles se apilan no hay altura que igualar, pero la lista
+   conserva un scroll cómodo en lugar de crecer sin límite. */
+@media (max-width:1100px) {
+    #view-Turnos .content-panel .specialty-list,
+    #view-Pacientes .content-panel:first-child .specialty-list {
+        max-height: 320px;
+        overflow-y: auto;
+        padding-right: 6px
+    }
+}
+
+.specialty-list::-webkit-scrollbar {
+    width: 4px
+}
+
+.specialty-list::-webkit-scrollbar-thumb {
+    background: #d7e2e6;
+    border-radius: 4px
+}
+
 .panel {
     background: #fff;
     border: 1px solid var(--line);

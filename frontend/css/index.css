@@ -561,6 +561,37 @@ body {
     word-break: break-all;
 }
 
+.recover-code-input {
+    text-align: center;
+    font-size: 1.6rem !important;
+    font-weight: 700;
+    letter-spacing: 0.5rem;
+}
+
+.recover-resend {
+    margin-top: 4px;
+    padding: 6px 0;
+    border: 0;
+    background: transparent;
+    color: #d7f7d9;
+    font: 700 0.8rem "DM Sans", sans-serif;
+    text-decoration: underline;
+    cursor: pointer;
+}
+
+.recover-resend:disabled {
+    color: rgba(255, 255, 255, 0.55);
+    text-decoration: none;
+    cursor: not-allowed;
+}
+
+#recoverCodeEmail {
+    display: block;
+    margin-top: 3px;
+    color: #fff;
+    word-break: break-all;
+}
+
 /* ==========================================================
    POSICIONES
    translateX(0)     → mitad izquierda
