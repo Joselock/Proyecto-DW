@@ -8,7 +8,6 @@ import com.hospital.dto.response.EstructuraResponse;
 import com.hospital.service.EstructuraService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
-import java.util.Map;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -32,7 +31,8 @@ public class EstructuraController {
     @GetMapping
     public ResponseEntity<ApiResponse<EstructuraResponse>> listar(HttpServletRequest request) {
         String username = username(request);
-        if (username == null) return noAutorizado();
+        if (username == null)
+            return noAutorizado();
         try {
             return ResponseEntity.ok(ApiResponse.ok(
                     estructuraService.listar(username, role(request))));
@@ -45,7 +45,8 @@ public class EstructuraController {
     public ResponseEntity<ApiResponse<Object>> impacto(@PathVariable String tipo,
             @PathVariable String codigo, HttpServletRequest request) {
         String username = username(request);
-        if (username == null) return noAutorizado();
+        if (username == null)
+            return noAutorizado();
         try {
             return ResponseEntity.ok(ApiResponse.ok(
                     estructuraService.impacto(username, role(request), tipo, codigo)));
@@ -58,7 +59,8 @@ public class EstructuraController {
     public ResponseEntity<ApiResponse<Object>> crearHospital(@RequestBody GuardarHospitalRequest body,
             HttpServletRequest request) {
         String username = username(request);
-        if (username == null) return noAutorizado();
+        if (username == null)
+            return noAutorizado();
         try {
             return ResponseEntity.ok(ApiResponse.ok(
                     estructuraService.crearHospital(username, role(request), body)));
@@ -71,7 +73,8 @@ public class EstructuraController {
     public ResponseEntity<ApiResponse<Object>> editarHospital(@PathVariable String codigo,
             @RequestBody GuardarHospitalRequest body, HttpServletRequest request) {
         String username = username(request);
-        if (username == null) return noAutorizado();
+        if (username == null)
+            return noAutorizado();
         try {
             return ResponseEntity.ok(ApiResponse.ok(
                     estructuraService.editarHospital(username, role(request), codigo, body)));
@@ -84,7 +87,8 @@ public class EstructuraController {
     public ResponseEntity<ApiResponse<Object>> eliminarHospital(@PathVariable String codigo,
             HttpServletRequest request) {
         String username = username(request);
-        if (username == null) return noAutorizado();
+        if (username == null)
+            return noAutorizado();
         try {
             return ResponseEntity.ok(ApiResponse.ok(
                     estructuraService.eliminar(username, role(request), "hospital", codigo)));
@@ -97,7 +101,8 @@ public class EstructuraController {
     public ResponseEntity<ApiResponse<Object>> crearDepartamento(
             @RequestBody GuardarDepartamentoRequest body, HttpServletRequest request) {
         String username = username(request);
-        if (username == null) return noAutorizado();
+        if (username == null)
+            return noAutorizado();
         try {
             return ResponseEntity.ok(ApiResponse.ok(
                     estructuraService.crearDepartamento(username, role(request), body)));
@@ -110,7 +115,8 @@ public class EstructuraController {
     public ResponseEntity<ApiResponse<Object>> editarDepartamento(@PathVariable String codigo,
             @RequestBody GuardarDepartamentoRequest body, HttpServletRequest request) {
         String username = username(request);
-        if (username == null) return noAutorizado();
+        if (username == null)
+            return noAutorizado();
         try {
             return ResponseEntity.ok(ApiResponse.ok(
                     estructuraService.editarDepartamento(username, role(request), codigo, body)));
@@ -123,7 +129,8 @@ public class EstructuraController {
     public ResponseEntity<ApiResponse<Object>> eliminarDepartamento(@PathVariable String codigo,
             HttpServletRequest request) {
         String username = username(request);
-        if (username == null) return noAutorizado();
+        if (username == null)
+            return noAutorizado();
         try {
             return ResponseEntity.ok(ApiResponse.ok(
                     estructuraService.eliminar(username, role(request), "departamento", codigo)));
@@ -136,7 +143,8 @@ public class EstructuraController {
     public ResponseEntity<ApiResponse<Object>> crearUnidad(@RequestBody GuardarUnidadRequest body,
             HttpServletRequest request) {
         String username = username(request);
-        if (username == null) return noAutorizado();
+        if (username == null)
+            return noAutorizado();
         try {
             return ResponseEntity.ok(ApiResponse.ok(
                     estructuraService.crearUnidad(username, role(request), body)));
@@ -149,7 +157,8 @@ public class EstructuraController {
     public ResponseEntity<ApiResponse<Object>> editarUnidad(@PathVariable String codigo,
             @RequestBody GuardarUnidadRequest body, HttpServletRequest request) {
         String username = username(request);
-        if (username == null) return noAutorizado();
+        if (username == null)
+            return noAutorizado();
         try {
             return ResponseEntity.ok(ApiResponse.ok(
                     estructuraService.editarUnidad(username, role(request), codigo, body)));
@@ -162,7 +171,8 @@ public class EstructuraController {
     public ResponseEntity<ApiResponse<Object>> eliminarUnidad(@PathVariable String codigo,
             HttpServletRequest request) {
         String username = username(request);
-        if (username == null) return noAutorizado();
+        if (username == null)
+            return noAutorizado();
         try {
             return ResponseEntity.ok(ApiResponse.ok(
                     estructuraService.eliminar(username, role(request), "unidad", codigo)));
@@ -198,7 +208,8 @@ public class EstructuraController {
 
     private String role(HttpServletRequest request) {
         HttpSession session = request.getSession(false);
-        if (session == null) return null;
+        if (session == null)
+            return null;
         Object role = session.getAttribute("role");
         return role == null ? null : String.valueOf(role);
     }
